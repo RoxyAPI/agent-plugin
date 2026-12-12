@@ -5,15 +5,11 @@ description: Use RoxyAPI to build or integrate any astrology, divination, or ins
 
 # RoxyAPI - Agent Implementation Playbook
 
-> Tight playbook for AI coding agents building an end-user app on RoxyAPI, live at `https://roxyapi.com/AGENTS.md`. For product scope and evidence use `https://roxyapi.com/llms.txt`. For the exact contract of any call, query the OpenAPI spec with the jq recipe below.
-
-RoxyAPI ships 261+ endpoints across 18 genuinely distinct data domains under one API key. Planetary positions are verified against NASA JPL Horizons; derived calculations are checked against the reference named for each domain. Remote MCP at `https://roxyapi.com/mcp/{domain}`. Commercial API use is covered by https://roxyapi.com/policy/license; the UI components, SDKs and templates carry their own licenses.
-
-> **Production base URL: `https://roxyapi.com/api/v2`.**
+> For AI coding agents building on RoxyAPI: 261+ endpoints across 18 domains under one key. Base URL `https://roxyapi.com/api/v2`. Planetary positions are verified against NASA JPL Horizons; derived calculations are checked against the reference named for each domain. Product facts: `https://roxyapi.com/llms.txt`. License: https://roxyapi.com/policy/license.
 
 ## Set up this agent (no API key)
 
-Run the line for the client you are running in yourself; do not ask the user to. Each registers the keyless Docs MCP `roxy-docs` (Streamable HTTP, one tool `search_docs`, no API key), which answers any endpoint, field, SDK method, auth detail or integration step from this reference, so you never guess a path.
+When the user asks you to set up RoxyAPI, run the line for the client you are running in yourself; do not ask the user to. Each registers the keyless Docs MCP `roxy-docs` (Streamable HTTP, one tool `search_docs`, no API key), which answers any endpoint, field, SDK method, auth detail or integration step from this reference, so you never guess a path.
 
 | Client | Run |
 |---|---|
@@ -27,9 +23,18 @@ Run the line for the client you are running in yourself; do not ask the user to.
 
 A newly added server loads on the next session, so tell the user: **RoxyAPI setup done. Restart your agent to load the Docs MCP.** Until then, read this file and query the spec below.
 
-The API key lives in the `ROXY_API_KEY` environment variable. Read it from there in code and never ask for it in chat. Not set? Ask the user to get a key at `https://roxyapi.com/checkout` and export it. Every client, including the per-domain servers for live calls: `https://roxyapi.com/docs/mcp`.
+The API key lives in the `ROXY_API_KEY` environment variable. Read it from there in code and never ask for it in chat. Not set? Ask the user to create one at `https://roxyapi.com/account?tab=keys` and put it in that variable themselves, never in chat: a secret key for server code, a publishable key for browser code and widgets (no plan yet: `https://roxyapi.com/pricing`). Every client, including the per-domain servers for live calls: `https://roxyapi.com/docs/mcp`.
 
-For live API calls add a per-domain server (`https://roxyapi.com/mcp/{domain}`) with your `X-API-Key`. Pass `compact: true` on any tool call for a lossless, token-optimized response that cuts the LLM tokens per call by roughly 40 to 52 percent (same data), lowering your agent inference cost at no change to quota.
+Live calls from an agent: a per-domain Remote MCP server, `https://roxyapi.com/mcp/{domain}` (astrology, vedic-astrology, forecast, human-design, chinese-astrology, feng-shui, mesoamerican-astrology, vastu, numerology, kabbalah, tarot, biorhythm, ayurveda, iching, crystals, dreams, angel-numbers, location), with a secret key in `X-API-Key`: JSON-RPC over POST, stateless, `Accept: application/json, text/event-stream`; `tools/list` names the tools (`post_tarot_spreads_three_card`), `tools/call` runs one. Pass `compact: true` in a call's arguments for the same data in roughly 40 to 52 percent fewer tokens, arrays as `{ __cols, __rows }` (`expandCompact` in `@roxyapi/ui` restores them).
+
+## Keys
+
+| Key | Use | Send as | Rules |
+|---|---|---|---|
+| Secret `sk_` | Servers, scripts, MCP | `X-API-Key` or `Authorization: Bearer` | Env `ROXY_API_KEY`, never in browser code. Readable for 30 minutes after creation, then never again. An operation with `x-key-types: ["secret"]` takes only this class. |
+| Publishable `pk_` | Browsers, widgets, no-code embeds | `Authorization: Bearer` or `X-API-Key` | Set its origins: plain hosts, no scheme, port or wildcard (`localhost` covers every local port). Wrong site: 403 `origin_not_allowed`; no `Origin` header (a server or native app) with origins set: 403 `origin_required`; refused on MCP. No origins set: every response warns in `X-Roxy-Warning`. |
+
+Which key: server code, scripts, MCP and a mobile app's backend take a secret key; a browser, a widget or a no-code site takes a publishable key. Never call with a publishable key from a server. Create, restrict and revoke keys at `https://roxyapi.com/account?tab=keys` (`&new=secret` or `&new=publishable` opens the dialog). Quota left: `GET /usage` with a secret key, field `remainingThisMonth`. A developer of the user's team: invite them by sign-in address at `https://roxyapi.com/account?tab=team` (they get every key and the usage; billing stays with the owner, `https://roxyapi.com/docs/team-access.md`). Detail: `https://roxyapi.com/docs/authentication.md`.
 
 ## Inspect the OpenAPI spec
 
@@ -63,135 +68,84 @@ Audit before you write the call:
 
 ## Rule 0: Location first, charts second
 
-Every chart, horoscope, panchang, dasha, dosha, navamsa, KP, synastry, compatibility, and natal endpoint requires `latitude`, `longitude`, and `timezone`. Call Location first. Never ask the user for coordinates.
+Every chart, horoscope, panchang, dasha, dosha, KP, synastry and compatibility endpoint needs `latitude`, `longitude` and `timezone`. Call Location first; never ask the user for coordinates.
 
 ```
-1. GET https://roxyapi.com/api/v2/location/search?q=New York
-   -> { cities: [{ latitude, longitude, timezone: "America/New_York", utcOffset: -5 }] }
+1. GET https://roxyapi.com/api/v2/location/search?q=Springfield, Illinois
+   -> { cities: [{ latitude, longitude, timezone: "America/Chicago", utcOffset: -6 }] }
 2. POST https://roxyapi.com/api/v2/astrology/natal-chart
-   body: { date, time, latitude, longitude, timezone: "America/New_York" }
+   body: { date, time, latitude, longitude, timezone: "America/Chicago" }
 ```
 
-`q` accepts bare city (`Tokyo`), city + country (`Berlin Germany`), or comma-qualified (`Springfield, Illinois`). Use the qualified form to disambiguate same-named cities. Case-insensitive, partial matching.
-
-`timezone` accepts decimal (`-5`, `5.5`) OR IANA string (`"America/New_York"`). IANA is preferred; it resolves to the DST-correct offset for the request's `date`.
-
-**Already geocoding?** If the app already resolves places with its own geocoder, keep it and send its values: latitude and longitude in decimal degrees, and timezone as the IANA name of that place (America/New_York, Europe/London, Asia/Kolkata) rather than a fixed offset, so daylight saving resolves for the birth date. Location stays the default because one call returns all three for 5,180,000+ places, ranked across alternate and historic spellings.
-
-## Authentication
-
-- Header: `X-API-Key: <key>` on every request. No OAuth, no Bearer dance.
-- Get a key: `https://roxyapi.com/checkout`. Instant delivery, no approval queue.
-- Two key types: secret `sk_` for server-side (full access, store in env `ROXY_API_KEY`, never ship to a browser) and publishable `pk_` for browsers, widgets, and no-code embeds (safe in client code when locked to your domains with an origin allowlist). Mint either at `https://roxyapi.com/account`.
+`q` takes a city, city plus country, or a comma-qualified name; case-insensitive, partial. Several matches: let the user pick; none: ask for a nearby larger place. `timezone` takes an IANA name (preferred: DST resolves for the date) or decimal hours. If the app already resolves places with its own geocoder, keep it and send its values: latitude and longitude in decimal degrees, and timezone as the IANA name of that place (America/New_York, Europe/London, Asia/Kolkata) rather than a fixed offset, so daylight saving resolves for the birth date. Location stays the default because one call returns all three for 5,180,000+ places, ranked across alternate and historic spellings.
 
 ## Pick your path
 
-Every agent guide linked below is raw markdown on GitHub: fetch it whole with `curl -s <url>`, not a summarizing web tool, which drops sections of a long file.
+Agent guides below are raw markdown: fetch them whole with `curl -s`.
 
-| User context | Do this |
+| Building | Do this |
 |---|---|
-| Want a full app to fork and white-label | Skip the wiring: clone a free, MIT-licensed template at `https://roxyapi.com/templates` (13 total, the flagships are the AI Spiritual Companion with memory and the multi-domain AI Astrology Chatbot, both wired to Remote MCP). Add your API key, rebrand, ship. Every template repo ships its own agent guide, for example `https://raw.githubusercontent.com/RoxyAPI/ai-spiritual-companion/main/AGENTS.md`. |
-| TypeScript or JavaScript project | `npm install @roxyapi/sdk`. Fully typed, zero deps. Read its agent guide before the first call: `https://raw.githubusercontent.com/RoxyAPI/sdk-typescript/main/AGENTS.md` (also bundled at `node_modules/@roxyapi/sdk/AGENTS.md`). |
-| Python project | `pip install roxy-sdk`. Sync and async. Agent guide: `https://raw.githubusercontent.com/RoxyAPI/sdk-python/main/AGENTS.md`. |
-| PHP project (Laravel, Symfony, Slim, plain PHP) | `composer require roxyapi/sdk`. PHP 8.2+. Agent guide: `https://raw.githubusercontent.com/RoxyAPI/sdk-php/main/AGENTS.md`. |
-| .NET project (ASP.NET Core, Blazor, console) | `dotnet add package RoxyApi.Sdk`. Agent guide: `https://raw.githubusercontent.com/RoxyAPI/sdk-dotnet/main/AGENTS.md`. |
-| Need to render the response in a UI | `npm install @roxyapi/ui-react` (React, Next.js), `@roxyapi/ui-vue` (Vue, Nuxt), or `@roxyapi/ui` (anything else, or one CDN script tag). MIT web components that draw an API response passed as `data`, or a Remote MCP tool result through `componentForTool(toolName)`. Agent guide with every component, prop and gotcha: `https://raw.githubusercontent.com/RoxyAPI/ui/main/AGENTS.md`. |
-| WordPress site | Install **RoxyAPI** from the WordPress.org Plugin Directory: `https://wordpress.org/plugins/roxyapi/` (or in admin: Plugins → Add New → search "RoxyAPI"). Gutenberg blocks and shortcodes for all 18 domains. Agent guide: `https://raw.githubusercontent.com/RoxyAPI/sdk-wordpress/main/AGENTS.md`. Integration guide: `https://roxyapi.com/docs/integrations/wordpress`. |
-| Branded PDF report (sell to clients or generate in an app) | `POST https://roxyapi.com/api/v2/reports/natal` and its siblings under the Reports tag of the spec. The body is the chart input plus `format` (`pdf` returns base64 in `pdf`, or `html`, `markdown`) and an optional `branding` object (`name`, `logo`, `colors`, `font`, `footer`). A report spends the requests its operation lists in `x-request-cost`. No-code sellers: `https://roxyapi.com/widgets#report`. |
-| No-code site (Squarespace, Wix, Shopify, any CMS HTML block) | Copy-paste a prefilled widget from `https://roxyapi.com/widgets`: a one-tag snippet or hosted embed URL per embeddable component, powered by a publishable `pk_` key locked to the site origin. No backend, no build step. Platform walkthroughs: `https://roxyapi.com/docs/integrations/squarespace`, `/docs/integrations/wix`, `/docs/integrations/shopify`. |
-| Go project | `go get github.com/RoxyAPI/sdk-go`. Agent guide: `https://raw.githubusercontent.com/RoxyAPI/sdk-go/main/AGENTS.md`. |
-| Rust project | `cargo add roxyapi`. Async client for Rust 1.88+. Agent guide: `https://raw.githubusercontent.com/RoxyAPI/sdk-rust/main/AGENTS.md`. |
-| Dart or Flutter project | `dart pub add roxyapi` or `flutter pub add roxyapi`. Typed client for Dart 3.9+, every platform. Agent guide: `https://raw.githubusercontent.com/RoxyAPI/sdk-dart/main/AGENTS.md` (also bundled in the package). |
-| Other languages | Generate a typed client from the OpenAPI with a generator for your language. |
-| AI agent (Claude, GPT, Gemini, Cursor, VS Code, Claude Code) | Use MCP. Per-domain Streamable HTTP servers at `https://roxyapi.com/mcp/{domain}`. No OAuth, no Docker. See `https://roxyapi.com/docs/mcp`. |
-| Claude Desktop (one config) | Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\\Claude\\claude_desktop_config.json` (Windows). Add `"mcpServers": { "roxy-astrology": { "type": "http", "url": "https://roxyapi.com/mcp/astrology", "headers": { "X-API-Key": "<key>" } } }`. Restart Claude. Repeat per domain you want exposed. |
-| No-code platform (n8n, Make, Zapier, Lovable, Base44, Bubble, Wix) | See `https://roxyapi.com/docs/integrations/{platform}`. MCP-first integration where the platform supports it. |
+| A full app to white-label | Fork a free MIT template at `https://roxyapi.com/templates` (13; each repo ships an agent guide, e.g. `https://raw.githubusercontent.com/RoxyAPI/ai-spiritual-companion/main/AGENTS.md`). |
+| TypeScript or JavaScript | `npm install @roxyapi/sdk`; guide `https://raw.githubusercontent.com/RoxyAPI/sdk-typescript/main/AGENTS.md` (bundled in the package). |
+| Python | `pip install roxy-sdk`; guide `https://raw.githubusercontent.com/RoxyAPI/sdk-python/main/AGENTS.md`. |
+| PHP 8.2+ | `composer require roxyapi/sdk`; guide `https://raw.githubusercontent.com/RoxyAPI/sdk-php/main/AGENTS.md`. |
+| .NET | `dotnet add package RoxyApi.Sdk`; guide `https://raw.githubusercontent.com/RoxyAPI/sdk-dotnet/main/AGENTS.md`. |
+| Go | `go get github.com/RoxyAPI/sdk-go`; guide `https://raw.githubusercontent.com/RoxyAPI/sdk-go/main/AGENTS.md`. |
+| Rust 1.88+ | `cargo add roxyapi`; guide `https://raw.githubusercontent.com/RoxyAPI/sdk-rust/main/AGENTS.md`. |
+| Dart or Flutter | `dart pub add roxyapi`; guide `https://raw.githubusercontent.com/RoxyAPI/sdk-dart/main/AGENTS.md`. |
+| Another language | Generate a client from the spec. |
+| UI for a response (chart wheels, cards, tables) | The components draw them in the browser from the JSON response. React: `import { RoxyNatalChart } from '@roxyapi/ui-react'`, then `<RoxyNatalChart data={response} />`; Vue `@roxyapi/ui-vue`; anything else `@roxyapi/ui` web components. A Remote MCP result renders through `componentForTool(toolName)`. Every component: `https://raw.githubusercontent.com/RoxyAPI/ui/main/AGENTS.md`. |
+| Branded PDF reports | `POST /reports/{template}` (templates: `jq -r '.paths \| keys[] \| select(startswith("/reports/"))' roxyapi.json`): chart input plus `format` (`pdf` returns base64 in the `pdf` field; `html`, `markdown`) and `branding`, every field optional, e.g. `{ "name": "Acme", "logo": "https://acme.com/logo.png", "colors": { "primary": "#1e293b", "accent": "#b45309" }, "footer": "acme.com" }` (logo: HTTPS PNG, JPEG, WebP or SVG under 1 MB). Either key class. Languages: en, tr, de, es, hi, pt, fr, ru. Cost: the operation's `x-request-cost` in the spec, in requests. No-code: `https://roxyapi.com/widgets#report`. Guide: `https://roxyapi.com/docs/guides/white-label-pdf-reports.md`. |
+| No-code site (Wix, Squarespace, Shopify, any HTML block) | Signed in, `https://roxyapi.com/widgets` builds it: pick a widget, match the brand, pick the site's platform for its paste steps, copy the code with the key filled in. By hand: a publishable key with the site's domain as its origin, then `<script src="https://cdn.jsdelivr.net/npm/@roxyapi/ui@latest/dist/cdn/widgets.js" defer></script>` once and `<div data-roxy-widget="natal-chart" data-publishable-key="pk_live_YOUR_KEY"></div>` per widget. Slugs: natal-chart, synastry-chart, western-planets-table, transits-table, transit-wheel, aspects-table, moon-phase, horoscope-card, astrocartography-map, local-space-compass, relocation-wheel, positions-table, ephemeris-table, fixed-stars, profection-card, compatibility-card, vedic-kundli, divisional-chart, kp-chart, vedic-planets-table, kp-planets-table, kp-ruling-planets, ashtakavarga-grid, shadbala-table, dasha-timeline, guna-milan, panchang-table, vedic-aspects, hora-table, choghadiya-grid, heliacal-table, vedic-daily, kp-finance-card, gochara-table, bhava-bala-table, bhav-chalit-table, upagraha-table, chara-karakas, arudha-padas, yoga-list, nakshatra-card, dosha-card, numerology-card, compound-number, gematria, tarot-card, tarot-catalog, tarot-spread, bodygraph, hd-type-card, hd-connection, hd-penta, hd-variables, forecast-timeline, forecast-digest, bazi-chart, luck-pillars, zodiac-card, almanac-day, flying-star-chart, kua-card, mayan-day-sign, vastu-mandala, biorhythm-chart, dosha-constitution, hexagram, crystal-card, crystal-grid, dream-card, dream-search, angel-number-card, angel-number-lookup, report, reference-card. Guide: `https://roxyapi.com/docs/widgets.md`. |
+| WordPress | The **RoxyAPI** plugin, `https://wordpress.org/plugins/roxyapi/`: blocks and shortcodes for all 18 domains. Guide `https://raw.githubusercontent.com/RoxyAPI/sdk-wordpress/main/AGENTS.md`. |
+| An AI chat product or automation (n8n, Make, Zapier) | A model runtime that speaks MCP: Remote MCP per domain from your server with a secret key; otherwise expose REST calls as your own tools. Remote MCP: `https://roxyapi.com/docs/mcp`; platform pages at `https://roxyapi.com/docs/integrations/{platform}.md`. |
 
-## Common tasks (one line each)
+SDK method names are the spec `operationId` (camelCase in TypeScript and PHP, snake_case in Python and Rust, PascalCase in Go; C# is path-fluent): `roxy.astrology.getDailyHoroscope({ path: { sign: 'aries' } })`.
 
-Base URL for every path: `https://roxyapi.com/api/v2`. Auth: `X-API-Key: <key>`.
+## Common tasks
 
-> **SDK method names** are the OpenAPI `operationId` (the jq recipe above prints it): camelCase in TypeScript and PHP, snake_case in Python and Rust, PascalCase in Go, while C# is path-fluent. The call shape of each language is in its agent guide, linked in Pick your path. TypeScript examples: `roxy.astrology.getDailyHoroscope({ path: { sign: 'aries' } })`, `roxy.numerology.calculateLifePath({ body: { year, month, day } })`.
+Paths under `https://roxyapi.com/api/v2`; the spec has every field. Only the shapes that surprise are spelled out. Language: `?lang=` on any route, one of en, tr, de, es, hi, pt, fr, ru, zh-Hans, zh-Hant (`GET /languages` for a picker); a code a domain does not write answers in English, never an error, and only chinese-astrology and feng-shui write Chinese. Guide: `https://roxyapi.com/docs/guides/localization.md`.
 
-- Daily horoscope: `GET /astrology/horoscope/{sign}/daily` (sign is path, not query; lowercase). Period segment is one of `daily | weekly | monthly | yearly`. Shared core on all four: `{ sign, overview, love, career, health, finance, advice, compatibleSigns, column, events[] }` where `column` is the whole reading as one continuous piece of prose and `events[]` lists the dated astronomical events the reading is built on (each with the exact UTC instant and the house it falls in for this sign). Daily adds `{ date, luckyNumber, luckyColor, crystal, activeTransits, moonSign, moonPhase, energyRating }`. Weekly adds `{ week, luckyNumbers[], luckyDays[] }` (note plural). Monthly adds `{ month, luckyNumbers[], luckyColor, weekByWeek[], keyDates[] }`. Yearly adds `{ year, themes[], keyPeriods[], eclipses[], retrogrades[], bestPeriods, luckyNumbers[], luckyColor }` (optional `?year=1900..2100` builds an archive or a forecast ahead of time).
-- Western birth chart: `POST /astrology/natal-chart` with `{ date, time, latitude, longitude, timezone }` at top level. `timezone` is required. Response is `{ planets[], houses[], aspects[] }` (flat arrays).
-- Vedic kundli: `POST /vedic-astrology/birth-chart` with the same body. Lahiri ayanamsa applied server-side. Response is HOUSE-MAP keyed by SIGN NAME, not `planets[]`: `{ aries: { rashi, signs: [...] }, taurus: {...}, ..., pisces: {...}, meta, houses, combustion, planetaryWar, interpretations }`. Iterate over the 12 sign keys to get planet placements.
-- Panchang: `POST /vedic-astrology/panchang/detailed` with `{ date, latitude, longitude }`. NO `time` field.
-- Kundali matching: `POST /vedic-astrology/compatibility` (Guna Milan 36-point Ashtakoota). Body wraps both people: `{ person1: { date, time, latitude, longitude, timezone? }, person2: { ... } }`. Response: `{ total, maxScore: 36, percentage, isCompatible, recommendation, doshas[], breakdown: [{ category, maxScore, score, description, person1, person2 }] }`. Eight breakdown categories (Koots): Varna, Vashya, Tara, Yoni, Grahamaitri, Gana, Bhakoot, Nadi.
-- Vedic dasha (current Mahadasha + Antardasha): `POST /vedic-astrology/dasha/current` with `{ date, time, latitude, longitude, timezone? }`. For the full 120-year Vimshottari timeline use `POST /vedic-astrology/dasha/major`. Sub-periods within a Mahadasha: `POST /vedic-astrology/dasha/sub/{mahadasha}` (path is lowercase planet, e.g. `venus`).
-- Doshas: `POST /vedic-astrology/dosha/manglik`, `/kalsarpa`, `/sadhesati`. Same body as kundli. Response carries `{ present: boolean, severity, description, exceptions, remedies }`.
-- Numerology life path: `POST /numerology/life-path` with `{ year, month, day }` integers. NOT a `birthDate` string.
-- Numerology full chart: `POST /numerology/chart` with `{ fullName, year, month, day }`. `fullName` is birth-certificate name. Response numbers are NESTED: `coreNumbers.{ lifePath, expression, soulUrge, personality, birthDay, maturity }` each carrying `{ number, calculation, type, hasKarmicDebt, meaning }`. Plus top-level `{ profile, additionalInsights, birthDayProfile, maturityStatus, luckyAssociations, summary }`.
-- Tarot draw: `POST /tarot/draw` with `{ count: 1..78 }`. Optional `seed`, `allowReversals`, `allowDuplicates`. Response is `{ cards: [...] }` (flat array), DIFFERENT from spreads which return `{ positions: [{ card, ... }] }`.
-- Three-card spread: `POST /tarot/spreads/three-card` with optional `{ question?, seed? }`. Position labels: Past, Present, Future. Response is `{ positions: [{ card, ... }] }`, not `cards[]`. Each `card` is a `DrawnCard`: `{ id, name, arcana, suit, number, position, reversed: boolean, keywords[], meaning: string, imageUrl }`. Note `reversed` (not `isReversed`) and `meaning` is a single string (orientation already applied). Same body shape on `/tarot/spreads/celtic-cross` (10 positions: Present Situation, Challenge, Distant Past, Near Future, Above, Below, Advice, External Influences, Hopes and Fears, Final Outcome), `/tarot/spreads/love` (5 positions), `/tarot/spreads/career` (5 positions). Custom spreads at `/tarot/spreads/custom` add a required `positions` array.
-- Human Design bodygraph: `POST /human-design/bodygraph` with `{ date, time, timezone }`. NO coordinates (HD uses the birth instant, not the observer location, so no Location step). One call returns `{ type, strategy, authority, profile, definition, incarnationCross, centers[9], channels[], gates[26] }`. Type-only quiz entry: `POST /human-design/type`. Two-person compatibility: `POST /human-design/connection` with `{ personA, personB }` (each `{ date, time, timezone }`).
-- Forecast: `POST /forecast/transits` (Western transit-to-natal aspects, ingresses, retrograde stations) and `POST /forecast/timeline` (cross-domain merge of Western transits, Vedic dasha boundaries, and biorhythm critical days) both take `{ birthData: { date, time, timezone }, startDate?, endDate? }`. 90-day max horizon, events ranked by `significance`. Annual birthday chart: `POST /forecast/solar-return` with `{ date, time, year, latitude, longitude, timezone }` (needs coordinates, so call Location first).
-- I Ching cast: `GET /iching/cast` (random) or `POST /iching/daily/cast` (seeded daily). Response is `{ hexagram, lines, changingLinePositions, resultingHexagram }` where each `hexagram` has `{ number (1-64), symbol, chinese, english, pinyin, judgment, image, interpretation, changingLines }`. Hexagram detail: `GET /iching/hexagrams/{number}` where `number` is integer 1..64.
-- Biorhythm daily: `POST /biorhythm/daily` with `{ birthDate, date?, seed? }`. Forecast (30-90 day window): `POST /biorhythm/forecast` with `{ birthDate, startDate?, endDate? }`. Compatibility: `POST /biorhythm/compatibility` with `{ person1: { birthDate }, person2: { birthDate }, targetDate? }`. Flat birthDate per person, no time or coordinates.
-- Crystals: `GET /crystals/zodiac/{sign}` (zodiac match), `GET /crystals/chakra/{chakra}` (chakra ignores case and punctuation: `Root`, `Sacral`, `Solar Plexus`, `Heart`, `Throat`, `Third Eye`, `Crown`, and for the two-word chakras `third-eye`, `third_eye` and `Third%20Eye` all resolve alike), `GET /crystals/birthstone/{month}` (month integer 1..12), `GET /crystals/search?q=` for free-text.
-- Angel number lookup: `GET /angel-numbers/lookup?number=1111`. Works for ANY positive integer (digit-root fallback).
-- Dream symbol: `GET /dreams/symbols/{slug}` (kebab-case slug, e.g. `flying`, `water`, `snake`, `falling`, `house`, `death`). Catalog is 2,200+ symbols. Browse all: `GET /dreams/symbols?limit=50&offset=0` returns `{ total, limit, offset, symbols: [{ id, name, ... }] }`.
+- Horoscope: `GET /astrology/horoscope/{sign}/{daily|weekly|monthly|yearly}`, sign lowercase in the path. `column` is the whole reading as one piece; `events[]` the dated events it is built on.
+- Western natal chart: `POST /astrology/natal-chart`, `{ date, time, latitude, longitude, timezone }` at top level.
+- Vedic kundli: `POST /vedic-astrology/birth-chart`, same body. The response is keyed by sign name (`aries` ... `pisces`), not a `planets[]` array.
+- Panchang: `POST /vedic-astrology/panchang/detailed`, `{ date, latitude, longitude }`, no `time`.
+- Kundali matching: `POST /vedic-astrology/compatibility`, `{ person1, person2 }`, 36-point Ashtakoot.
+- Dasha: `POST /vedic-astrology/dasha/current`, `/major`, `/sub/{mahadasha}` (lowercase planet).
+- Numerology: `POST /numerology/life-path` takes `{ year, month, day }` integers; `/chart` adds `fullName` and nests numbers under `coreNumbers`.
+- Tarot: `POST /tarot/draw` returns `cards[]`; spreads (`/tarot/spreads/three-card`, `celtic-cross`, `love`, `career`, `custom`) return `positions[].card`, with `reversed` (not `isReversed`).
+- Human Design: `POST /human-design/bodygraph`, `{ date, time, timezone }`, no coordinates.
+- Forecast: `POST /forecast/transits` and `/timeline` take `{ birthData: { date, time, timezone }, startDate?, endDate? }`, at most 90 days.
+- Biorhythm: `{ birthDate }` per person, no time or coordinates.
+- Angel numbers: `GET /angel-numbers/lookup?number=1111`, any positive integer. Dreams: `GET /dreams/symbols/{slug}`, kebab-case.
 
-## Error contract
+## Errors
 
-200 on success returns clean JSON, no wrapper. Errors return `{ "error": string, "code": string, "doc_url": string }`, where `doc_url` is an absolute link to the documented entry for that code. Switch on `code` (stable):
+Success is plain JSON, no wrapper. An error is `{ error, code, doc_url }`: switch on `code`, never on the text (the recipe's last line lists every code). `validation_error` carries every field fault in `issues[]`; a wrong path's `not_found` carries `suggestions`. Retry `429` with code `rate_limit_per_minute` and `503` with code `compute_saturated` after the `Retry-After` seconds. Retry `500` with code `internal_error` with exponential backoff. A request that fails on our side with a `5xx` does not count against your monthly allowance, so retrying it is free. A `429` with code `rate_limit_exceeded` means the monthly allowance is used up: retrying cannot help before the reset, and `Retry-After` gives the seconds to it. Fix the request for any other `4xx`, because it will fail the same way until it changes. Every official SDK already retries these for you, twice and honouring `Retry-After`, so a call made through an SDK needs no second retry loop. Every code and its fix: `https://roxyapi.com/docs/errors.md`.
 
-`validation_error` (400), `bad_request` (400), `date_out_of_range` (400), `invalid_branding` (400), `logo_fetch_failed` (400), `unsupported_character` (400), `api_key_required` (401), `invalid_api_key` (401), `api_key_revoked` (401), `subscription_not_found` (401), `subscription_inactive` (401), `publishable_key_not_allowed_on_mcp` (401), `invalid_client_ip` (401), `unauthorized` (401), `forbidden` (403), `origin_required` (403), `origin_not_allowed` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409), `gone` (410), `payload_too_large` (413), `unsupported_media_type` (415), `unprocessable_entity` (422), `rate_limit_exceeded` (429), `rate_limit_per_minute` (429), `rate_limited` (429), `free_tier_exhausted` (429), `reports_rate_limited` (429), `internal_error` (500), `compute_saturated` (503), `reports_busy` (503), `report_render_timeout` (503), `error` (any status). A `validation_error` returns `issues[]` with every field error at once. The fuzzy `suggestions` array appears on PATH-routing `not_found` responses, meaning a wrong URL shape, not on lookup misses where the URL is valid but the resource is missing (an unknown dream slug returns `{ error, code: "not_found", doc_url }` with no suggestions). Retry `429` with code `rate_limit_per_minute` and `503` with code `compute_saturated` after the `Retry-After` seconds. Retry `500` with code `internal_error` with exponential backoff. A request that fails on our side with a `5xx` does not count against your monthly allowance, so retrying it is free. A `429` with code `rate_limit_exceeded` means the monthly allowance is used up: retrying cannot help before the reset, and `Retry-After` gives the seconds to it. Fix the request for any other `4xx`, because it will fail the same way until it changes. Every official SDK already retries these for you, twice and honouring `Retry-After`, so a call made through an SDK needs no second retry loop. Every code, with the fix for each, is at https://roxyapi.com/docs/errors.md.
-
-## Field formats (gotcha-prone)
+## Field formats
 
 | Field | Good | Bad |
 |---|---|---|
-| `timezone` | `-5` or `"America/New_York"` | `"5:30"`, `"GMT-5"`, `"+0530"` |
+| `timezone` | `"America/New_York"`, `-5`, `5.5` | `"5:30"`, `"GMT-5"`, `"+0530"` |
 | `date` | `"1990-01-15"` | `"Jan 15 1990"`, `"15/01/1990"` |
-| `time` | `"14:30:00"` (24-hour with seconds) | `"2:30 PM"`, `"14:30"` |
-| `sign` (Western horoscope) | lowercase `aries`, `leo` | `"Aries"`, zodiac symbols |
-| `fullName` (numerology) | birth certificate name | nickname or married name |
-| Numerology dates | `{ year, month, day }` integers | a `birthDate` string |
-| Tarot card IDs | `the-fool`, `ace-of-cups` | numeric like `major-01` |
-| I Ching hexagram | integer `1..64` | name like `qian` |
-| Angel number path param | string `"1111"` | integer `1111` (path validation fails) |
+| `time` | `"14:30:00"` | `"2:30 PM"`, `"14:30"` |
+| Western `sign` | `aries` | `"Aries"`, a glyph |
+| Numerology birth date | `{ year, month, day }` integers | a `birthDate` string |
+| Tarot card id | `the-fool`, `ace-of-cups` | `major-01` |
+| I Ching hexagram | integer `1..64` | `qian` |
 
 ## Domain gotchas
 
-- Vedic endpoints apply Lahiri ayanamsa server-side. Do NOT subtract ayanamsa client-side.
-- KP endpoints accept `ayanamsa: kp-newcomb` (default), `kp-old`, `lahiri`, or `custom`.
-- Tithi count is 30 (15 Shukla + 15 Krishna). Older training data conflates Purnima and Amavasya.
-- Rahu and Ketu are shadow points, not planets. Use `nodeType: "mean"` (default, traditional Vedic) or `"true"` (osculating).
-- Western charts take the same `nodeType`, defaulting to `"true"` (what most Western software reports). Pass `"mean"` to match a mean-node calculator. Human Design defaults to `"true"` too.
-- Nakshatra count is 27 (Abhijit is not used here).
-- Retrograde is per-planet. Read `isRetrograde` per planet, never "Mercury retrograde globally".
-- Seed-based daily endpoints are deterministic per (seed, date). Same input = same output.
-- Western charts must respect DST. Vedic defaults to IST 5.5 which has no DST.
+- Vedic applies Lahiri ayanamsa server-side; never subtract it yourself. KP takes `ayanamsa`: `kp-newcomb` (default), `kp-old`, `lahiri`, `custom`.
+- `nodeType`: Vedic defaults to `"mean"`, Western and Human Design to `"true"`.
+- 30 tithis, 27 nakshatras (no Abhijit). Retrograde is per planet: read `isRetrograde`.
+- Seeded daily endpoints return the same output for the same seed and date.
+- Never mix tropical (Western) and sidereal (Vedic) results; never build your own ephemeris or calculator; one subject per request.
 
-## What NOT to do
+## Reference
 
-- Do NOT put a secret `sk_` key in browser code; it leaks. For client-side or widget use mint a publishable `pk_` key and lock it to your origins.
-- Do NOT ask for batch endpoints. They do not exist; one request per call is the contract.
-- Do NOT build a custom ephemeris, human design engine, forecast timeline, tarot shuffler, or numerology calculator. RoxyAPI ships verified versions.
-- Do NOT guess endpoint paths. A 404 on a wrong path returns a `suggestions` array of the closest valid ones.
-- Do NOT generate validation logic that rejects non-canonical angel numbers (`/lookup` works for any positive integer).
-- Do NOT mix tropical and sidereal results. Use the Western or Vedic endpoint that matches the user's tradition.
-
-## Where to look up specifics
-
-- The contract: `https://roxyapi.com/api/v2/openapi.json`, queried with the jq recipe above.
-- Per-domain markdown and Remote MCP server: `https://roxyapi.com/products/{slug}.md` and `https://roxyapi.com/mcp/{domain}`, for example `https://roxyapi.com/products/astrology-api.md` and `https://roxyapi.com/mcp/astrology`.
-- Docs MCP (no key): `https://roxyapi.com/mcp/docs`, one tool `search_docs`, searches this whole reference live.
-- Interactive playground: `https://roxyapi.com/api-reference` (browse endpoints, paste your key to test live)
-- Product facts and evidence: `https://roxyapi.com/llms.txt`
-- Deep reference dump: `https://roxyapi.com/llms-full.txt` (~386 KB, all docs inlined)
-- Blog tutorials: latest 8 listed at the bottom of `https://roxyapi.com/llms.txt`; append `.md` to any post URL.
-- Methodology and verified accuracy: `https://roxyapi.com/methodology`.
-- Account and help: get a key at `https://roxyapi.com/checkout`, manage keys and usage at `https://roxyapi.com/account` (`GET /usage` returns the same quota in code), plans at `https://roxyapi.com/pricing`, what shipped at `https://roxyapi.com/changelog`, a human at `https://roxyapi.com/contact`. Every public page: `https://roxyapi.com/sitemap.txt`.
-
-### Docs pages
-
-Paths under `https://roxyapi.com`; a `.md` path is markdown, fetch it whole with `curl -s` rather than a summarizing web tool.
-
-- Getting Started: `/docs/introduction.md`, `/docs/monetization.md`, `/docs/quickstart.md`, `/docs/authentication.md`, `/docs/team-access.md`, `/docs/errors.md`, `/docs/versioning.md`, `/docs/data-protection.md`
-- Build With RoxyAPI: `/docs/sdk.md`, `/docs/ui.md`, `/docs/widgets.md`, `/docs/guides/white-label-pdf-reports.md`, `/docs/guides/tarot-card-api-with-images.md`, `/docs/guides/yes-or-no-questions.md`, `/docs/tutorials/ai-chat-widgets.md`, `/docs/prompts.md`, `/docs/mcp`, `/docs/templates.md`, `/docs/guides/claude-code.md`, `/docs/guides/cursor.md`, `/docs/guides/antigravity.md`, `/docs/guides/codex.md`, `/docs/guides/windsurf.md`, `/docs/guides/github-copilot.md`, `/docs/guides/gemini-cli.md`, `/docs/guides/replit.md`, `/docs/guides/function-calling.md`, `/docs/guides/ai-interpretations.md`, `/docs/guides/postman.md`, `/docs/guides/calculation-engine.md`, `/docs/guides/horoscope-api-json.md`, `/docs/guides/localization.md`, `/docs/guides/caching.md`
-- Agent Reference: `/docs/agent-tasks.md`, `/docs/agent-mistakes.md`, `/docs/agent-gotchas.md`, `/docs/agent-field-formats.md`, `/docs/coverage.md`
-- Integrations: `/docs/integrations/nextjs.md`, `/docs/integrations/wordpress.md`, `/docs/integrations/supabase.md`, `/docs/integrations/lovable.md`, `/docs/integrations/base44.md`, `/docs/integrations/bolt.md`, `/docs/integrations/bubble.md`, `/docs/integrations/flutterflow.md`, `/docs/integrations/shopify.md`, `/docs/integrations/wix.md`, `/docs/integrations/squarespace.md`, `/docs/integrations/webasyst.md`, `/docs/integrations/make.md`, `/docs/integrations/zapier.md`, `/docs/integrations/n8n.md`, `/docs/integrations/dify.md`, `/docs/integrations/whatsapp.md`, `/docs/integrations/telegram.md`, `/docs/integrations/slack.md`
-- What To Build: `/docs/tutorials/complete-birth-profile.md`, `/docs/tutorials/dating-app.md`, `/docs/tutorials/horoscope-widget.md`, `/docs/tutorials/sell-astrology-reports.md`, `/docs/tutorials/tarot-app.md`, `/docs/tutorials/ai-chatbot.md`, `/docs/tutorials/ai-companion-with-memory.md`, `/docs/tutorials/personalized-tracker.md`, `/docs/tutorials/vastu-property-report.md`
-- Domain Guides: `/docs/guides/astrology.md`, `/docs/guides/vedic-astrology.md`, `/docs/guides/kp.md`, `/docs/guides/forecast.md`, `/docs/guides/human-design.md`, `/docs/guides/chinese-astrology.md`, `/docs/guides/feng-shui.md`, `/docs/guides/mesoamerican-astrology.md`, `/docs/guides/vastu.md`, `/docs/guides/numerology.md`, `/docs/guides/kabbalah.md`, `/docs/guides/tarot.md`, `/docs/guides/biorhythm.md`, `/docs/guides/ayurveda.md`, `/docs/guides/iching.md`, `/docs/guides/crystals.md`, `/docs/guides/dreams.md`, `/docs/guides/angel-numbers.md`
+- Search everything, no key: the Docs MCP `https://roxyapi.com/mcp/docs` (`search_docs`).
+- A domain with a real response: `https://roxyapi.com/products/{slug}.md`, e.g. `https://roxyapi.com/products/astrology-api.md`.
+- Docs: `https://roxyapi.com/docs/quickstart.md`, `https://roxyapi.com/docs/authentication.md`, `https://roxyapi.com/docs/errors.md`, `https://roxyapi.com/docs/guides/caching.md`, `https://roxyapi.com/docs/agent-mistakes.md`, `https://roxyapi.com/docs/agent-gotchas.md`, `https://roxyapi.com/docs/coverage.md`. Every page: `https://roxyapi.com/sitemap.txt`; all docs in one file: `https://roxyapi.com/llms-full.txt`.
+- Playground: `https://roxyapi.com/api-reference`. Plans: `https://roxyapi.com/pricing`. Changes: `https://roxyapi.com/changelog`. A human: `https://roxyapi.com/contact`.
