@@ -16,7 +16,8 @@ Build astrology, divination and self-knowledge features with RoxyAPI from Claude
 
 ## What it sends
 
-The Docs MCP server at https://roxyapi.com/mcp/docs receives the search queries Claude writes to look up documentation. It needs no account and no key. Nothing else leaves your machine through this plugin.
+- The Docs MCP server at https://roxyapi.com/mcp/docs receives the search queries Claude writes to look up documentation.
+- When you ask Claude to build or test an integration, the skill has it read the public OpenAPI document and agent guides from https://roxyapi.com and raw.githubusercontent.com/RoxyAPI, and call the RoxyAPI API with your own API key.
 
 - Documentation: https://roxyapi.com/docs
 - Privacy policy: https://roxyapi.com/policy/privacy
