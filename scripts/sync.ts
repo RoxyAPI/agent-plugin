@@ -157,9 +157,13 @@ function buildPlugin(slugs: string[]) {
 	};
 }
 
-/** The directory folder manifest: the Claude manifest plus its icon, a path inside that folder. */
+/** The directory folder manifest: the Claude manifest plus the listing name and its icon, a path inside that folder. */
 function buildDirectoryPlugin(slugs: string[]) {
-	return { ...buildPlugin(slugs), icon: `./${DIRECTORY_ICON}` };
+	return {
+		...buildPlugin(slugs),
+		displayName: 'RoxyAPI',
+		icon: `./${DIRECTORY_ICON}`,
+	};
 }
 
 /** The directory shows this README as the listing description: what the plugin is, what it loads and what it sends. */
