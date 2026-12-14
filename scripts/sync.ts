@@ -24,7 +24,8 @@ const AGENT_PLUGIN_PATH = join(ROOT, 'plugin.json');
 const AGENT_MCP_PATH = join(ROOT, 'mcp.json');
 /** The plugin folder submitted to the Claude directory: only the files the directory accepts, so the repo tooling at the root stays out of it. */
 const DIRECTORY_ROOT = join(ROOT, 'claude');
-const DIRECTORY_ICON = 'logo.png';
+/** Where the Claude directory reads the listing icon, relative to the plugin folder. */
+const DIRECTORY_ICON = '.claude-plugin/icon.png';
 
 /** Agent Plugins (agent-plugins.org) schema version the root manifest and mcp.json target. */
 const AGENT_PLUGINS_SCHEMAS = 'https://agent-plugins.org/schemas/1.1.0';
