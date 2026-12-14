@@ -2,7 +2,7 @@
  * Regenerates the plugin artifacts from the public RoxyAPI OpenAPI spec and agent playbook.
  *
  * @remarks
- * Sources, both fetched fresh each run, nothing vendored: the combined spec at /api/v2/openapi.json (the same single spec the SDKs generate from) for the domain keyword list, and the playbook at /AGENTS.md for the Skill body. Outputs seven files: skills/roxyapi/SKILL.md; the open Agent Plugins package (plugin.json, mcp.json) that Cursor, Codex, VS Code and other compatible clients load; .claude-plugin/{plugin,marketplace}.json with .mcp.json for Claude Code; and .cursor-plugin/plugin.json for the Cursor display fields. New domains appear in the keywords automatically.
+ * Sources, both fetched fresh each run, nothing vendored: the combined spec at /api/v2/openapi.json (the same single spec the SDKs generate from) for the domain keyword list, and the playbook at /AGENTS.md for the Skill body. Outputs: skills/roxyapi/SKILL.md; the open Agent Plugins package (plugin.json, mcp.json) that Cursor, Codex, VS Code and other compatible clients load; .claude-plugin/{plugin,marketplace}.json with .mcp.json for Claude Code; and .cursor-plugin/plugin.json for the Cursor display fields; plus claude/, the plugin folder submitted to the Claude directory, holding only the files it accepts. New domains appear in the keywords automatically.
  *
  * Run `bun run sync` to write the artifacts, or `bun run sync --dry-run` to build and validate without writing (CI and the pre-push hook use this). The sync workflow commits the result only when it differs.
  */
@@ -22,6 +22,9 @@ const MARKETPLACE_PATH = join(ROOT, '.claude-plugin', 'marketplace.json');
 const CURSOR_PLUGIN_PATH = join(ROOT, '.cursor-plugin', 'plugin.json');
 const AGENT_PLUGIN_PATH = join(ROOT, 'plugin.json');
 const AGENT_MCP_PATH = join(ROOT, 'mcp.json');
+/** The plugin folder submitted to the Claude directory: only the files the directory accepts, so the repo tooling at the root stays out of it. */
+const DIRECTORY_ROOT = join(ROOT, 'claude');
+const DIRECTORY_ICON = 'logo.png';
 
 /** Agent Plugins (agent-plugins.org) schema version the root manifest and mcp.json target. */
 const AGENT_PLUGINS_SCHEMAS = 'https://agent-plugins.org/schemas/1.1.0';
@@ -138,12 +141,53 @@ function manifest(slugs: string[], hostKeyword: string, description: string) {
 	};
 }
 
+/** Claude manifest, with the listing links the Claude directory reads (Claude Code ignores them). */
 function buildPlugin(slugs: string[]) {
-	return manifest(
-		slugs,
-		'claude-code',
-		'RoxyAPI multi domain spiritual intelligence API and Remote MCP for Claude Code. Auto connects the keyless Docs MCP and ships a skill that teaches Claude how to build natal charts, Vedic kundli, forecasts, human design, Chinese astrology, feng shui, numerology, tarot, and more, all under one key.',
-	);
+	return {
+		...manifest(
+			slugs,
+			'claude-code',
+			'RoxyAPI multi domain spiritual intelligence API and Remote MCP for Claude Code. Auto connects the keyless Docs MCP and ships a skill that teaches Claude how to build natal charts, Vedic kundli, forecasts, human design, Chinese astrology, feng shui, numerology, tarot, and more, all under one key.',
+		),
+		documentationUrl: `${API_ORIGIN}/docs`,
+		supportUrl: `${API_ORIGIN}/contact`,
+		privacyPolicyUrl: `${API_ORIGIN}/policy/privacy`,
+		termsOfServiceUrl: `${API_ORIGIN}/policy/terms`,
+	};
+}
+
+/** The directory folder manifest: the Claude manifest plus its icon, a path inside that folder. */
+function buildDirectoryPlugin(slugs: string[]) {
+	return { ...buildPlugin(slugs), icon: `./${DIRECTORY_ICON}` };
+}
+
+/** The directory shows this README as the listing description: what the plugin is, what it loads and what it sends. */
+function buildDirectoryReadme(): string {
+	return `# RoxyAPI
+
+Build astrology, divination and self-knowledge features with RoxyAPI from Claude. RoxyAPI is one API for Western and Vedic astrology, horoscopes, human design, Chinese astrology, feng shui, numerology, tarot and more insight domains, with typed SDKs and Remote MCP.
+
+## What it adds
+
+- A skill that teaches Claude how to build on RoxyAPI: endpoints per domain, the request shapes, the error contract, the SDKs and the Remote MCP servers.
+- The RoxyAPI Docs MCP server (\`search_docs\`), so Claude looks up the exact endpoint, field or SDK method from the live reference instead of guessing.
+
+## Install in Claude Code
+
+\`\`\`
+/plugin marketplace add RoxyAPI/agent-plugin
+/plugin install roxyapi@roxyapi
+\`\`\`
+
+## What it sends
+
+The Docs MCP server at ${DOCS_MCP_URL} receives the search queries Claude writes to look up documentation. It needs no account and no key. Nothing else leaves your machine through this plugin.
+
+- Documentation: ${API_ORIGIN}/docs
+- Privacy policy: ${API_ORIGIN}/policy/privacy
+- Terms: ${API_ORIGIN}/policy/terms
+- Support: ${API_ORIGIN}/contact
+`;
 }
 
 /** Root Agent Plugins manifest. Skills come from skills/, the Docs MCP from mcp.json, both at their fixed locations. */
@@ -212,6 +256,8 @@ async function main(): Promise<void> {
 	const cursorPlugin = buildCursorPlugin(slugs);
 	const agentPlugin = buildAgentPlugin(slugs);
 	const agentMcp = buildAgentMcpConfig();
+	const directoryPlugin = buildDirectoryPlugin(slugs);
+	const directoryReadme = buildDirectoryReadme();
 
 	if (DRY_RUN) {
 		console.log(
@@ -228,10 +274,22 @@ async function main(): Promise<void> {
 		writeJson(CURSOR_PLUGIN_PATH, cursorPlugin),
 		writeJson(AGENT_PLUGIN_PATH, agentPlugin),
 		writeJson(AGENT_MCP_PATH, agentMcp),
+		Bun.write(join(DIRECTORY_ROOT, 'skills', 'roxyapi', 'SKILL.md'), skill),
+		writeJson(join(DIRECTORY_ROOT, '.mcp.json'), mcp),
+		writeJson(
+			join(DIRECTORY_ROOT, '.claude-plugin', 'plugin.json'),
+			directoryPlugin,
+		),
+		Bun.write(join(DIRECTORY_ROOT, 'README.md'), directoryReadme),
+		Bun.write(join(DIRECTORY_ROOT, 'LICENSE'), Bun.file(join(ROOT, 'LICENSE'))),
+		Bun.write(
+			join(DIRECTORY_ROOT, DIRECTORY_ICON),
+			Bun.file(join(ROOT, 'assets', 'logo.png')),
+		),
 	]);
 
 	console.log(
-		'wrote: skills/roxyapi/SKILL.md, plugin.json, mcp.json, .mcp.json, .claude-plugin/plugin.json, .claude-plugin/marketplace.json, .cursor-plugin/plugin.json',
+		'wrote: skills/roxyapi/SKILL.md, plugin.json, mcp.json, .mcp.json, .claude-plugin/plugin.json, .claude-plugin/marketplace.json, .cursor-plugin/plugin.json, claude/ (the Claude directory plugin folder)',
 	);
 }
 

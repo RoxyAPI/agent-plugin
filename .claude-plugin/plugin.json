@@ -38,5 +38,9 @@
 		"angel-numbers",
 		"location",
 		"reports"
-	]
+	],
+	"documentationUrl": "https://roxyapi.com/docs",
+	"supportUrl": "https://roxyapi.com/contact",
+	"privacyPolicyUrl": "https://roxyapi.com/policy/privacy",
+	"termsOfServiceUrl": "https://roxyapi.com/policy/terms"
 }
